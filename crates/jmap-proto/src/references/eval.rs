@@ -247,15 +247,28 @@ where
                                 .details(format_compact!("Id reference {id_ref:?} not found.")));
                         }
                     } else if eval_strings
-                        && let Some(id) = key
+                        && let Some(id_ref) = key
                             .as_string_key()
                             .and_then(|k| k.strip_prefix('#'))
-                            .and_then(|id_ref| response.created_ids.get(id_ref))
+                            .map(|id_ref| id_ref.to_string())
                     {
-                        *key = Key::Owned(match id {
-                            AnyId::Id(id) => id.to_string(),
-                            AnyId::BlobId(id) => id.to_string(),
-                        });
+                        if let Some(id) = response.created_ids.get(&id_ref) {
+                            *key = Key::Owned(match id {
+                                AnyId::Id(id) => id.to_string(),
+                                AnyId::BlobId(id) => id.to_string(),
+                            });
+                        } else if let Graph::Some { child_id, graph } = graph {
+                            graph
+                                .entry(child_id.to_string())
+                                .or_insert_with(Vec::new)
+                                .push(id_ref);
+                        } else {
+                            return Err(trc::JmapEvent::InvalidResultReference
+                                .into_err()
+                                .details(format_compact!(
+                                    "Id reference {id_ref:?} not found."
+                                )));
+                        }
                     }
 
                     if matches!(
